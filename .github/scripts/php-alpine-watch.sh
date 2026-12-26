@@ -4,12 +4,17 @@
 # Run by .github/workflows/php-alpine-watch.yml.
 #
 # 1. Compares Alpine package versions on both architectures with the PHP patch
-#    snapshot in README.md. When a series is newer on both architectures, it
-#    opens (or updates) "PHP Alpine package drift" and dispatches
-#    nightly-publish.yml once for each distinct drift marker.
+#    snapshot in README.md. The 8.2 check follows the repository its Dockerfile
+#    names (edge/testing during the v3.22 stopgap, v3.22 after the switch
+#    back); v3.22/community php82 is always read for the switch-back check.
+#    When a series is newer on both architectures, it opens (or updates)
+#    "PHP Alpine package drift" and dispatches nightly-publish.yml once for
+#    each distinct drift marker.
 # 2. When edge/testing/aarch64 php86 no longer depends on so:libxml2.so.2, it
 #    opens "Remove 8.6 libxml2/libxslt fallback". Closes both issues once their
 #    conditions are gone.
+# 3. When v3.22/community carries php82 at the README version or newer on both
+#    architectures, it opens "PHP 8.2 ready to switch back to v3.22".
 set -euo pipefail
 
 REPO="${GITHUB_REPOSITORY:-sdbruder/laserstack_app}"
@@ -96,12 +101,18 @@ drift_count=0
 php86_ver_a=""
 php86_ver_x=""
 php86_old_a=""
-v322_82_a=""
-v322_82_x=""
+
+# 8.2 builds from the repository its Dockerfile names: edge/testing while
+# v3.22/community still lags, v3.22 again after the switch-back. Nothing names
+# a repository once 8.2 is back on v3.22.
+spec_82="8.2 v3.22 community php82"
+if grep -q '^ARG PHP_REPO=.*edge/testing' 8.2/Dockerfile 2>/dev/null; then
+  spec_82="8.2 edge testing php82"
+fi
 
 # series branch repo package
 for spec in \
-  "8.2 v3.22 community php82" \
+  "$spec_82" \
   "8.3 v3.25 community php83" \
   "8.4 v3.25 community php84" \
   "8.5 v3.25 community php85" \
@@ -133,10 +144,6 @@ do
   fi
   va="$(norm "$raw_a")"
   vx="$(norm "$raw_x")"
-  if [ "$series" = "8.2" ]; then
-    v322_82_a="$raw_a"
-    v322_82_x="$raw_x"
-  fi
   if [ "$va" != "$vx" ]; then
     log "$series: architectures differ, aarch64=$raw_a x86_64=$raw_x; waiting"
     continue
@@ -155,9 +162,15 @@ do
   drift_marker="$drift_marker$series:$base->$va;"
 done
 
+# 8.2 switch-back readiness always reads v3.22/community, also while 8.2
+# builds from edge/testing.
+v322_82_a="$(index_version "$(index_file v3.22 community aarch64)" php82)"
+v322_82_x="$(index_version "$(index_file v3.22 community x86_64)" php82)"
+
 switch_ready=0
+base_82="$(readme_php 8.2)"
 if [ -n "$v322_82_a" ] && [ "$(norm "$v322_82_a")" = "$(norm "$v322_82_x")" ]; then
-  if [ "$(printf '%s\n%s\n' 8.2.37 "$(norm "$v322_82_a")" | sort -V | tail -n1)" = "$(norm "$v322_82_a")" ]; then
+  if [ "$(printf '%s\n%s\n' "$base_82" "$(norm "$v322_82_a")" | sort -V | tail -n1)" = "$(norm "$v322_82_a")" ]; then
     switch_ready=1
     log "SWITCH_BACK_8_2: v3.22/community php82 ${v322_82_a} on both architectures; ready to move 8.2 back from edge/testing"
   fi
@@ -257,7 +270,7 @@ Move \`8.2\` back from the temporary \`alpine:edge\` + \`edge/testing\` stopgap 
 - \`8.2/Dockerfile\`: \`FROM alpine:3.22\`, drop \`ARG PHP_REPO\` / \`set -- --repository=...\` / appended repo line
 - \`renovate.json5\`: put 8.2 back in the 7.4-8.2 never-bump rule and out of the edge rule
 - \`prod/Dockerfile\`, \`prod/lib.sh\` comments; README/CHANGELOG/SECURITY-php-and-alpine.md
-- Rebuild 8.2 dev/prod on both architectures, verify \`php82-8.2.37-r0\`, close this issue and issue #52; update the X thread
+- Rebuild 8.2 dev/prod on both architectures, verify \`php82-${v322_82_a}\`, close this issue and issue #52; update the X thread
 
 <!-- php82-v322: ${v322_82_a} -->"
     gh issue create --repo "$REPO" --title "$TITLE_SWITCH" --body "$body"
@@ -265,7 +278,7 @@ Move \`8.2\` back from the temporary \`alpine:edge\` + \`edge/testing\` stopgap 
   fi
 else
   if [ -n "$existing_sw" ]; then
-    gh issue close "$existing_sw" --repo "$REPO" --comment "v3.22/community php82 8.2.37 is not on both architectures yet."
+    gh issue close "$existing_sw" --repo "$REPO" --comment "v3.22/community php82 ${base_82} is not on both architectures yet."
     log "closed switch-back issue #$existing_sw"
   fi
 fi
