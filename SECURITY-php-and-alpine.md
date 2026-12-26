@@ -1,7 +1,7 @@
 # PHP security releases and Alpine packaging
 
 Standing reference for PHP security releases as they reach the `laserstack/app`
-and `laserstack/app-prod` images. Updated 2026-12-17 (UTC). Update the
+and `laserstack/app-prod` images. Updated 2026-12-26 (UTC). Update the
 *Current state* section at the end after each release or Alpine packaging move instead of
 researching the links and traps again.
 
@@ -187,8 +187,12 @@ Notes:
 write` and `actions: write`. Its script `.github/scripts/php-alpine-watch.sh`:
 
 - downloads the official APKINDEX for `v3.22/community` (`php82`),
-  `v3.25/community` (`php83`, `php84`, `php85`) and `edge/testing` (`php86`) on
-  both `aarch64` and `x86_64`;
+  `edge/testing` (`php82` while 8.2 builds from edge), `v3.25/community`
+  (`php83`, `php84`, `php85`) and `edge/testing` (`php86`) on both `aarch64`
+  and `x86_64`;
+- follows `8.2/Dockerfile` for the 8.2 drift check: `edge/testing` while it has
+  `ARG PHP_REPO`, else `v3.22/community`. `v3.22/community php82` is still read
+  on both architectures for the switch-back check;
 - compares the normalized PHP versions with the `README.md` snapshot. When a
   series is newer on both architectures, it opens or updates the issue
   **PHP Alpine package drift** (with a hidden `<!-- php-drift: … -->` marker),
@@ -200,9 +204,10 @@ write` and `actions: write`. Its script `.github/scripts/php-alpine-watch.sh`:
   libxml2/libxslt fallback**; once the fallback is gone from the Dockerfiles it
   closes that issue.
 - checks `v3.22/community` `php82` on both architectures and, when it reaches
-  `8.2.37-r0` on both, logs `SWITCH_BACK_8_2` and opens the issue **PHP 8.2
-  ready to switch back to v3.22** (closes it if the condition clears). This
-  gives a GitHub issue notification even when the local Mac is off.
+  the README 8.2 version (`8.2.37` now) or newer on both, logs `SWITCH_BACK_8_2`
+  and opens the issue **PHP 8.2 ready to switch back to v3.22** (closes it if
+  the condition clears). This gives a GitHub issue notification even when the
+  local Mac is off.
 
 The workflow uses the repository `GITHUB_TOKEN`; do not replace it with
 ad-hoc local loops for long-term monitoring. **GitHub Actions schedule starts
@@ -225,7 +230,7 @@ not stop it, but it is local to this Mac: notebook sleep pauses its polls and
 reboot/logout/process cleanup stops it. The GitHub Actions workflow is the
 durable outside-the-Mac monitor.
 
-## 4. Current state (2026-12-21 ~17:05 UTC)
+## 4. Current state (2026-12-26 ~14:30 UTC)
 
 ### Series we publish
 
@@ -270,6 +275,12 @@ Notes on the table:
   patch them.
 
 ### Docker Hub and workflow state
+
+- Scheduled run `51877298896` (2026-12-26 01:25–02:43 UTC, commit `f7e525c`)
+  finished green and republished every dev, prod and octane tag with the fixed
+  PHP versions in the CVE-2026-129289 table above (`8.2.37`, `8.3.38`,
+  `8.4.29`, `8.5.14`, `8.6.1`). `latest` shares the `8.5` digest on both
+  repositories.
 
 - Last failed scheduled nights: 2026-12-15 (8.6 `php86`/libxml2 during load),
   2026-12-16 and 2026-12-17 (8.6 push on arm64), all failing after / around the
@@ -433,6 +444,33 @@ still happens only after both-architecture packages are available.
 | 2026-11-19 | PHP 8.2.36, 8.3.37, 8.4.28, 8.5.13 security releases; PHP 8.6.0 initial release. | v3.25 `php83`/`php84`/`php85` bumped 2026-11-19 19:45–19:49 UTC; `master/testing/php86` 8.6.0 and `master/testing/php82` 8.2.36; **v3.22 `php82` stayed at 8.2.35** (no 8.2.36 commit). |
 | 2026-12-16 18:54 UTC | PHP security team announces an upcoming **critical** security release for 2026-12-17 14:00–14:30 UTC, covering all supported branches 8.2–8.6; highest severity CRITICAL; critical issues require non-default configuration or uncommon setups. CVEs and fixed versions not yet public at the time of writing. | Watch the five branch/package pairs in the procedure above, both architectures each. |
 | 2026-12-17 14:00 UTC | PHP 8.2.37, 8.3.38, 8.4.29, 8.5.14 and 8.6.1 security releases published; 15 PHP repo advisories (5 critical, 3 high, 7 medium), published 14:13 UTC. Tarballs and release index updated by 14:16 UTC. | At 14:18 UTC Alpine APKINDEX and aports APKBUILD were still unchanged on both architectures: `php82 8.2.35`, `php83 8.3.37`, `php84 8.4.28`, `php85 8.5.13`, `php86 8.6.0-r0/r1`. At 21:32 UTC x86_64 v3.25 index picked up `php85 8.5.14-r0`; aarch64 stayed on `8.5.13-r0`. Manual dispatch `50165915806` published 8.5 dev/prod images with amd64 8.5.14 and arm64 8.5.13; aarch64 rebuild still pending. At 22:12 UTC x86_64 index picked up `php84 8.4.29-r0`; manual dispatch `50170705145` published 8.4 dev/prod images with amd64 8.4.29 and arm64 8.4.28; aarch64 rebuild pending. At 02:21 UTC x86_64 index picked up `php83 8.3.38-r0`; manual dispatch `50208903628` published 8.3 dev/prod images with amd64 8.3.38 and arm64 8.3.37; aarch64 rebuild pending. At 05:03 UTC x86_64 `edge/testing` index picked up `php86 8.6.1-r0`; manual dispatch `50229475736` published 8.6 dev/prod images with amd64 8.6.1 and arm64 8.6.0 (fallback); aarch64 rebuild pending. |
+
+### CVE-2026-129289 (verified 2026-12-26)
+
+Critical PHP-FPM request smuggling through an unread HTTP request body
+(GHSA-qc49-hpvq-g2w6, published 2026-11-19). Fixed upstream and in Alpine:
+
+| Series | Fixed upstream | Alpine fixed package | Current package (both arches) |
+| ------ | -------------- | -------------------- | ----------------------------- |
+| `8.2`  | 8.2.36 | `edge/testing` 8.2.36+; `v3.22/community` stayed on 8.2.35 | `8.2.37-r0` (edge/testing) |
+| `8.3`  | 8.3.37 | `v3.25/community` 8.3.37 (2026-11-19) | `8.3.38-r0` |
+| `8.4`  | 8.4.28 | `v3.25/community` 8.4.28 (2026-11-19) | `8.4.29-r0` |
+| `8.5`  | 8.5.13 | `v3.25/community` 8.5.13 (2026-11-19) | `8.5.14-r0` |
+| `8.6`  | 8.6.0  | `edge/testing` 8.6.0 (2026-11-19) | `8.6.1-r0` |
+
+`7.4`, `8.0` and `8.1` are EOL and have no fix; their images stay vulnerable
+to this and later PHP CVEs.
+
+All five supported series already ship fixed versions on both architectures
+from scheduled run `51877298896` (2026-12-26 01:25–02:43 UTC, commit `f7e525c`):
+Docker Hub push times 01:27–02:43 UTC for `8.2.37` … `8.6.1`, and the run log
+shows both platform builds installing the `-r0` packages above.
+`laserstack/octane:8.2`–`8.5` carry the same fixed PHP versions from the
+official `dunglas/frankenphp` base, and `laserstack/octane:8.6` embeds PHP
+8.6.1 (`frankenphp 1.14.2`). No manual dispatch is needed.
+`.github/workflows/php-alpine-watch.yml` is active and its 2026-12-26 08:58 UTC
+run reports every series matching `README.md`; the 8.2 drift check now reads
+the `edge/testing` repository its Dockerfile builds from.
 
 ### 2026-12-17 PHP security advisories
 
